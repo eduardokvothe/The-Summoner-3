@@ -1,0 +1,38 @@
+name: Compilar mod
+on:
+  push:
+    paths: ['**.zip']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Abrir o zip mais recente
+        run: |
+          pacote=$(git log --pretty=format: --name-only --diff-filter=AMR -- '*.zip' | grep . | head -1)
+          echo "Usando: $pacote"
+          unzip -o "$pacote" -d mod
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.8.0
+      - name: Compilar
+        working-directory: mod
+        run: |
+          set -o pipefail
+          if ! gradle build 2>&1 | tee saida.log; then
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            grep -E -A3 'error:|went wrong' saida.log | head -60 >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: the_summoner-mod
+          path: mod/build/libs/*.jar
